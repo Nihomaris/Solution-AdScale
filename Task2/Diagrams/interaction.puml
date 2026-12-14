@@ -1,0 +1,18 @@
+@startuml bidding service
+autonumber
+database "Kafka" as K
+database "Redis" as R
+participant "Bidding Service" as BS
+participant "API Gateway" as GW
+participant "DSP" as DSP
+participant "Render Service" as RS
+
+BS -> R: Запрос закешированныйх данных (redis://)
+R -> BS: Бюджет, компании и тд. (json)
+BS --> GW: Отправляет bid request (gRPC)
+GW --> DSP: bid request proxy (https OpenRTB)
+DSP --> GW: Получает bid (gRPC)
+GW --> BS: Получает bid (gRPC)
+BS --> RS: Ad render (gRPC)
+BS -> K: События для статистики
+@enduml

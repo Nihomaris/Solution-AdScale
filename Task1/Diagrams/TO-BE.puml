@@ -1,0 +1,78 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+LAYOUT_LEFT_RIGHT()
+
+title C4 Container Diagram — AdScale miscroservices system (TO-BE)
+
+' ====================== Акторы ======================
+Person(advertiser, "Рекламодатель", "Управляет кампаниями, бюджетами и ставками через личный кабинет")
+Person_Ext(endUser, "Пользователь сайта/приложения", "Просматривает рекламу, кликает по баннерам")
+System_Ext(dsp1, "DSP 1", "Предлагает цену, отпраляет информацию для баннера", "HTTPS/OpenRTB")
+System_Ext(dsp2, "DSP 2", "Предлагает цену, отпраляет информацию для баннера", "HTTPS/OpenRTB")
+System_Ext(paymentGateway, "Платёжный шлюз", "Обработка пополнения рекламных бюджетов")
+
+' ====================== Bidding-service ======================
+System_Boundary(c1, "Bidding Service/k8s c HPA") {
+    Container(orchestrator, "DSP Orchestrator", "Golang", "Собирает ставки, Fan out bid request, Отбрасывает опоздавшие или не валидные ставки, Определяет победителя аукциона",)
+    ContainerDb(redis, "Redis", "Бюджет, Компании")
+}
+
+System(gateway1, "DSP 1 Gateway", "Аутентификация, Circuit Breaker, Rate limit", "Nginx+Lua")
+System(gateway2, "DSP 2 Gateway", "Аутентификация, Circuit Breaker, Rate limit", "Nginx+Lua")
+
+
+' ====================== Dashboard ======================
+System_Boundary(c2, "Advertiser Dashboard Service") {
+    Container(adCabinet, "Advertiser Dashboard", "Node.js + JavaScript", "Web UI: управление кампаниями, отчётность")
+    ContainerDb(bdDashboard, "PostgreSQL", "PostgreSQL", "кампании, финансы")
+}
+
+' ====================== Statistics ======================
+System_Boundary(c3, "Statistics Service") {
+    Container(analyticsService, "Analytics Service", "Python", "Аналитические SQL-запросы по production-БД")
+    Container(statsService, "Statistics Service", "Python", "Запись кликов и показов")
+    ContainerDb(mb1, "RabbitMQ", "Очередь", "События Bidding сервиса")
+    ContainerDb(clickhouse, "ClickHouse", "ClickHouse", "события, аналитика")
+}
+' ====================== Delivery ======================
+System_Boundary(c4, "Render Service") {
+    Container(deliveryService, "Delivery Service", "Node.js", "Формирует HTML/JS-разметку баннера и HTTP-ответ")
+}
+
+' ====================== Payment ======================
+System_Boundary(c5, "Financial Service") {
+    Container(financialService, "Financial Service", "Go", "Списание средств, выставление счетов, управление балансами")
+    ContainerDb(mb2, "Kafka", "Очередь", "События payment сервиса")
+}
+
+' ====================== Relations ======================
+' Bidding service
+BiRel(orchestrator, redis, "redis://")
+BiRel(gateway1, orchestrator, "gRPC")
+BiRel(gateway2, orchestrator, "gRPC")
+BiRel(dsp1, gateway1, "https/openRTB")
+BiRel(dsp2, gateway2, "https/openRTB")
+Rel(orchestrator, deliveryService, "gRPC")
+Rel(orchestrator, mb1, "rabbit://")
+
+' Statistics service
+Rel(statsService, mb1, "rabbit://")
+Rel(statsService, clickhouse, "gRPC")
+Rel(analyticsService, clickhouse, "gRPC")
+
+' Dashboard service
+Rel(advertiser, adCabinet, "HTTPS")
+Rel(adCabinet, bdDashboard, "orm")
+Rel(adCabinet, analyticsService, "gRPC")
+Rel(adCabinet, mb2, "kafka://")
+
+' Payment service
+Rel(financialService, mb2, "kafka://")
+Rel(financialService, paymentGateway, "HTTPS/REST")
+
+' Delivery service
+Rel(endUser, deliveryService, "HTTPS")
+
+@enduml
