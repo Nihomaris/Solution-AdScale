@@ -1,0 +1,21 @@
+@startuml service
+!include <C4/C4_Container>
+
+title Bidding Service
+
+System_Boundary(c1, "Bidding Service/k8s c HPA") {
+    System(Orchestrator, "DSP Orchestrator", "Собирает ставки, Fan out bid request, Отбрасывает опоздавшие или не валидные ставки, Определяет победителя аукциона", "", "Golang")
+    ContainerDb(redis, "Redis", "Бюджет, Компании")
+}
+System_Ext(dsp1, "DSP 1", "Предлагает цену, отпраляет информацию для баннера", "HTTPS/OpenRTB")
+System_Ext(dsp2, "DSP 2", "Предлагает цену, отпраляет информацию для баннера", "HTTPS/OpenRTB")
+
+System(Gateway1, "DSP 1 Gateway", "Аутентификация, Circuit Breaker, Rate limit", "Nginx+Lua")
+System(Gateway2, "DSP 2 Gateway", "Аутентификация, Circuit Breaker, Rate limit", "Nginx+Lua")
+
+BiRel(Orchestrator, redis, "redis://")
+BiRel(Gateway1, Orchestrator, "gRPC")
+BiRel(Gateway2, Orchestrator, "gRPC")
+BiRel(dsp1, Gateway1, "bid request/bid response")
+BiRel(dsp2, Gateway2, "bid request/bid response")
+@enduml
